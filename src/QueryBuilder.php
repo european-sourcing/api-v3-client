@@ -14,6 +14,7 @@ use EuropeanSourcing\Apiv3Client\Request\HasCarbonFootprintTextile;
 use EuropeanSourcing\Apiv3Client\Request\HasDpp;
 use EuropeanSourcing\Apiv3Client\Request\HasMarking;
 use EuropeanSourcing\Apiv3Client\Request\Id;
+use EuropeanSourcing\Apiv3Client\Request\ImageQuery;
 use EuropeanSourcing\Apiv3Client\Request\InternalReference;
 use EuropeanSourcing\Apiv3Client\Request\Label;
 use EuropeanSourcing\Apiv3Client\Request\LastIndexed;
@@ -107,6 +108,14 @@ class QueryBuilder
     public function query(string $query): Query
     {
         return new Query($query);
+    }
+
+    /**
+     * @param string $imageQuery The image_query returned by Client::imageTokenize()
+     */
+    public function imageQuery(string $imageQuery): ImageQuery
+    {
+        return new ImageQuery($imageQuery);
     }
 
     public function stockGreaterThan(int $stockGreaterThan): StockGreaterThan
