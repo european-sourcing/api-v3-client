@@ -4,8 +4,13 @@ namespace EuropeanSourcing\Apiv3Client\Tests\Client;
 
 use EuropeanSourcing\Apiv3Client\Client;
 use EuropeanSourcing\Apiv3Client\Common\Collection;
+use EuropeanSourcing\Apiv3Client\QueryBuilder;
 use EuropeanSourcing\Apiv3Client\QueryHandler;
+use EuropeanSourcing\Apiv3Client\Response\ImageTokenizeResponse;
+use EuropeanSourcing\Apiv3Client\SearchHandler;
+use Exception;
 use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
@@ -58,6 +63,85 @@ class ClientTest extends TestCase
         );
     }
 
+    public function testImageTokenizeSendsTheImageAsMultipart(): void
+    {
+        $client = $this->createClient([
+            'image_query' => 'vector',
+            'encoder' => 'siglip2',
+            'timings_ms' => ['encodage' => 312.4, 'total' => 312.4],
+        ]);
+
+        $response = $client->imageTokenize('jpeg-bytes', 'photo.jpg');
+
+        $request = $this->history[0]['request'];
+        $this->assertSame('POST', $request->getMethod());
+        $this->assertSame('https://api.test/image/tokenize', (string) $request->getUri());
+        $this->assertSame('token', $request->getHeaderLine('X-AUTH-TOKEN'));
+        $this->assertStringStartsWith('multipart/form-data; boundary=', $request->getHeaderLine('Content-Type'));
+        $body = (string) $request->getBody();
+        $this->assertStringContainsString('name="image"; filename="photo.jpg"', $body);
+        $this->assertStringContainsString('Content-Type: image/jpeg', $body);
+        $this->assertStringContainsString('jpeg-bytes', $body);
+
+        $this->assertInstanceOf(ImageTokenizeResponse::class, $response);
+        $this->assertSame('vector', $response->getImageQuery());
+        $this->assertSame('siglip2', $response->getEncoder());
+        $this->assertSame(['encodage' => 312.4, 'total' => 312.4], $response->getTimings());
+    }
+
+    public function testImageTokenizeAcceptsAResponseWithOnlyTheImageQuery(): void
+    {
+        $response = $this->createClient(['image_query' => 'vector'])->imageTokenize('jpeg-bytes', 'photo.jpg');
+
+        $this->assertSame('vector', $response->getImageQuery());
+        $this->assertNull($response->getEncoder());
+        $this->assertSame([], $response->getTimings());
+    }
+
+    public function testImageTokenizeIgnoresInvalidTimings(): void
+    {
+        $response = $this->createClient(['image_query' => 'vector', 'timings_ms' => 312.4])
+            ->imageTokenize('jpeg-bytes', 'photo.jpg');
+
+        $this->assertSame([], $response->getTimings());
+    }
+
+    public function testImageTokenizeFailsWithoutImageQuery(): void
+    {
+        $client = $this->createClient(['encoder' => 'siglip2']);
+
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessage('no image_query');
+
+        $client->imageTokenize('jpeg-bytes', 'photo.jpg');
+    }
+
+    public function testImageTokenizeErrorKeepsTheHttpStatus(): void
+    {
+        $client = $this->createClient(['message' => 'Image too large', 'status' => 413], [], 413);
+
+        try {
+            $client->imageTokenize('jpeg-bytes', 'photo.jpg');
+            $this->fail('A ClientException was expected.');
+        } catch (ClientException $e) {
+            $this->assertSame(413, $e->getResponse()->getStatusCode());
+        }
+    }
+
+    public function testSearchSendsTheImageQuery(): void
+    {
+        $client = $this->createClient(['products' => [], 'pagination' => ['total_items' => 0]]);
+        $searchHandler = new SearchHandler();
+        $searchHandler->add((new QueryBuilder())->imageQuery('vector'));
+        $queryHandler = new QueryHandler('fr');
+        $queryHandler->addSearchHandler($searchHandler);
+
+        $client->search($queryHandler);
+
+        $body = json_decode((string) $this->history[0]['request']->getBody(), true);
+        $this->assertSame([['image_query' => 'vector']], $body['search_handlers']);
+    }
+
     public function testBrands(): void
     {
         $client = $this->createClient([
@@ -75,11 +159,11 @@ class ClientTest extends TestCase
      * @param array<mixed> $responseBody
      * @param array<string, mixed> $guzzleConfig
      */
-    private function createClient(array $responseBody, array $guzzleConfig = []): Client
+    private function createClient(array $responseBody, array $guzzleConfig = [], int $status = 200): Client
     {
         $this->history = [];
         $stack = HandlerStack::create(new MockHandler([
-            new Response(200, ['Content-Type' => 'application/json'], json_encode($responseBody)),
+            new Response($status, ['Content-Type' => 'application/json'], json_encode($responseBody)),
         ]));
         $stack->push(Middleware::history($this->history));
 

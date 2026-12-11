@@ -24,7 +24,7 @@ This is a PHP library (Composer package) providing a typed client for the Europe
 
 ### Request flow
 
-1. **`Client`** (`src/Client.php`) — main entry point. Wraps Guzzle, handles auth via `X-AUTH-TOKEN` header, and dispatches to normalizers. Methods map 1-to-1 to API endpoints: `search()`, `searchLight()`, `productDetailsByVariantId()`, `brands()`, `suppliers()`, `supplierProfiles()`, `marking()`, `markingLight()`, `calculateMarking()`.
+1. **`Client`** (`src/Client.php`) — main entry point. Wraps Guzzle, handles auth via `X-AUTH-TOKEN` header, and dispatches to normalizers. Methods map 1-to-1 to API endpoints: `search()`, `searchLight()`, `imageTokenize()`, `productDetailsByVariantId()`, `brands()`, `suppliers()`, `supplierProfiles()`, `marking()`, `markingLight()`, `calculateMarking()`.
 
 2. **`QueryHandler`** (`src/QueryHandler.php`) — builds the POST body for search requests: language, pagination (`page` or `offset`/`limit`), sort, `one_variant`, aggregations. Call `export()` to get the serializable array.
 
