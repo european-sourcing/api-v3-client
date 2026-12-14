@@ -23,12 +23,14 @@ use EuropeanSourcing\Apiv3Client\Normalizer\ProductsNormalizer;
 use EuropeanSourcing\Apiv3Client\Normalizer\SearchLight\ProductsNormalizer as ProductsLightNormalizer;
 use EuropeanSourcing\Apiv3Client\Normalizer\SupplierNormalizer;
 use EuropeanSourcing\Apiv3Client\Normalizer\SupplierProfilesNormalizer;
+use EuropeanSourcing\Apiv3Client\Response\ImageTokenizeResponse;
 use EuropeanSourcing\Apiv3Client\Response\SearchLightResponse;
 use EuropeanSourcing\Apiv3Client\Response\SearchResponse;
 use EuropeanSourcing\Apiv3Client\Response\SearchResponseInterface;
 use EuropeanSourcing\Apiv3Client\Service\NormalizerService;
 use Exception;
 use GuzzleHttp\Exception\GuzzleException;
+use Psr\Http\Message\StreamInterface;
 
 use function json_decode;
 
@@ -108,6 +110,50 @@ class Client
         $this->initSearchResponse($searchResponse, $products, $results);
 
         return $searchResponse;
+    }
+
+    /**
+     * Vectorizes an image for a search by image: send the returned image_query in /search or /search/light
+     * with QueryBuilder::imageQuery().
+     *
+     * @param string|resource|StreamInterface $image Content of the image file
+     * @param string $filename Name of the file sent to the API: its extension gives the Content-Type of the image
+     *
+     * @throws GuzzleException On an API error
+     * @throws Exception When the response holds no image_query
+     */
+    public function imageTokenize($image, string $filename): ImageTokenizeResponse
+    {
+        $response = $this->guzzle->request('POST', $this->apiUrl . '/image/tokenize', [
+            'multipart' => [
+                [
+                    'name' => 'image',
+                    'contents' => $image,
+                    'filename' => $filename,
+                ],
+            ],
+            'headers' => [
+                'X-AUTH-TOKEN' => $this->getToken()
+            ]
+        ]);
+
+        $result = json_decode($response->getBody(), true);
+        if (!is_array($result) || !isset($result['image_query']) || !is_string($result['image_query'])) {
+            throw new Exception('The image tokenize response holds no image_query.');
+        }
+
+        $timings = [];
+        if (isset($result['timings_ms']) && is_array($result['timings_ms'])) {
+            foreach ($result['timings_ms'] as $step => $duration) {
+                $timings[(string) $step] = (float) $duration;
+            }
+        }
+
+        return new ImageTokenizeResponse(
+            $result['image_query'],
+            isset($result['encoder']) ? (string) $result['encoder'] : null,
+            $timings
+        );
     }
 
     /**
