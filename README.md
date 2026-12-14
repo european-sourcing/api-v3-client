@@ -150,6 +150,33 @@ foreach ($products as $product) {
 ?>
 ```
 
+### Search by image
+
+`imageTokenize()` sends the image to `/image/tokenize`; the returned `image_query` is sent in a search with
+`QueryBuilder::imageQuery()`.
+
+```php
+try {
+    $tokenized = $apiClient->imageTokenize(fopen('/path/to/photo.jpg', 'r'), 'photo.jpg');
+} catch (\Exception $e) {
+    // error handling
+    echo "Une erreur c'est produite lors de la vectorisation de l'image: " . $e->getMessage();
+    throw $e;
+}
+
+$searchHandler = new SearchHandler();
+$searchHandler->add($queryBuilder->imageQuery($tokenized->getImageQuery()));
+
+$queryHandler = new QueryHandler('fr');
+$queryHandler->addSearchHandler($searchHandler);
+
+$response = $apiClient->search($queryHandler);
+```
+
+`imageTokenize()` accepts the image content as a string, a resource or a PSR-7 stream. The file name is required: its
+extension gives the `Content-Type` of the image (`photo.png` is sent as `image/png`). API errors are thrown as Guzzle
+exceptions: `$e->getResponse()->getStatusCode()` gives the HTTP status.
+
 ## Development
 
 ```shell
